@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloud Runner Admin</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=DM+Sans:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--yel:#ffb83d;--red:#e8512a;--win:#fff8ee;--ink:#161616;--line:#111}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:#bcd0f4 conic-gradient(#a9bfe9 25%,transparent 0 50%,#a9bfe9 0 75%,transparent 0) 0 0/72px 72px;font-family:"DM Sans",system-ui,sans-serif;color:var(--ink)}
+.px{font-family:"Press Start 2P",monospace}
+.win{background:var(--win);border:4px solid var(--line);border-radius:12px;box-shadow:6px 6px 0 var(--line);overflow:hidden;margin-bottom:18px}
+.bar{background:var(--yel);border-bottom:4px solid var(--line);padding:8px 12px;font:10px "Press Start 2P",monospace;display:flex;gap:8px;align-items:center}
+.bar .d{width:12px;height:12px;border-radius:50%;border:3px solid var(--red)}
+.bar .r{margin-left:auto}
+.body{padding:14px;overflow-x:auto}
+.top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;max-width:1100px;margin:0 auto 16px}
+.wrap{max-width:1100px;margin:0 auto}
+h1{font:14px/1.5 "Press Start 2P",monospace;margin:0;flex:1}
+.btn{font:10px "Press Start 2P",monospace;background:var(--yel);border:3px solid var(--line);border-radius:8px;box-shadow:3px 3px 0 var(--line);padding:10px;cursor:pointer;color:#111}
+.btn.s{padding:5px 7px;font-size:8px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px}
+.card{background:var(--win);border:4px solid var(--line);border-radius:10px;padding:12px;box-shadow:4px 4px 0 var(--line)}
+.card b{display:block;font:18px "Press Start 2P",monospace;margin-top:8px}
+.card span{font-size:13px}
+table{border-collapse:collapse;width:100%;font-size:14px;min-width:560px}
+th{font:9px "Press Start 2P",monospace;text-align:left;padding:8px;background:#fff1dc;border-bottom:3px solid var(--line)}
+td{padding:8px;border-bottom:1px solid #d9cdb8}
+.tag{display:inline-block;padding:2px 8px;border:2px solid var(--line);border-radius:6px;font-size:12px;font-weight:700}
+.won{background:#9be7ad}.lost{background:#ffb09b}.playing{background:#ffe08a}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media(max-width:800px){.row2{grid-template-columns:1fr}}
+.bw{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}
+.bw i{display:block;height:14px;background:var(--red);border:2px solid var(--line);border-radius:4px}
+.bw span{min-width:190px}
+.center{max-width:380px;margin:12vh auto 0}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script type="module">
+import {firebaseConfig,ADMIN_EMAIL} from './firebase-config.js';
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import {getFirestore,collection,query,orderBy,limit,onSnapshot,deleteDoc,doc} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+
+const CH=['Hero','Kitty','Robo','Panda','Astro','Froggy','Wizzy'];
+const QL=["Outlook (email, calendar)","Excel (formulas, VLOOKUP)","Mail Merge (Word)","Where cloud data lives","Version history","Google Docs = SaaS","AWS EC2 = IaaS","PaaS definition","Public cloud","Account security"];
+const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toD=x=>x&&x.toDate?x.toDate():null;
+const fmt=d=>d?d.toLocaleString('id-ID',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'-';
+const S={runs:[],players:[],scores:[]};
+let unsubs=[];
+
+function shell(title,inner){return '<div class="win center"><div class="bar"><span class="d"></span><span class="d"></span><span class="d"></span><span class="r">ADMIN.EXE</span></div><div class="body"><h1>'+title+'</h1><p>'+inner+'</p></div></div>'}
+function login(msg){
+  $('app').innerHTML=shell('ADMIN LOGIN',(msg?esc(msg)+'<br><br>':'Only the game owner can open this dashboard.<br><br>')+'<button class="btn" id="li">SIGN IN WITH GOOGLE</button>');
+  $('li').onclick=()=>signInWithPopup(auth,new GoogleAuthProvider()).catch(e=>login(e.message));
+}
+function denied(u){
+  $('app').innerHTML=shell('ACCESS DENIED','This account ('+esc(u.email||'anonymous')+') is not the admin.<br><br><button class="btn" id="so">SIGN OUT</button>');
+  $('so').onclick=()=>signOut(auth);
+}
+onAuthStateChanged(auth,u=>{
+  unsubs.forEach(f=>f());unsubs=[];
+  if(!u||u.isAnonymous)return login();
+  if(u.email!==ADMIN_EMAIL||!u.emailVerified)return denied(u);
+  watch();
+});
+function watch(){
+  const err=e=>login('Failed to load data: '+e.message);
+  const sub=(name,q,key)=>unsubs.push(onSnapshot(q,s=>{S[key]=s.docs.map(d=>({id:d.id,...d.data()}));render()},err));
+  sub('runs',query(collection(db,'runs'),orderBy('startedAt','desc'),limit(1000)),'runs');
+  sub('players',query(collection(db,'players'),orderBy('lastSeen','desc'),limit(1000)),'players');
+  sub('scores',query(collection(db,'scores'),orderBy('score','desc'),limit(1000)),'scores');
+}
+const win=(t,b)=>'<div class="win"><div class="bar"><span class="d"></span><span class="d"></span><span class="d"></span><span class="r">'+t+'</span></div><div class="body">'+b+'</div></div>';
+const tbl=(h,rows)=>'<table><tr>'+h.map(x=>'<th>'+x+'</th>').join('')+'</tr>'+(rows.length?rows.join(''):'<tr><td colspan="'+h.length+'">No data yet.</td></tr>')+'</table>';
+function dur(r){const a=toD(r.startedAt),b=toD(r.endedAt);return a&&b?Math.round((b-a)/1000):null}
+
+function render(){
+  const R=S.runs,P=S.players,fin=R.filter(r=>r.status&&r.status!=='playing'),won=fin.filter(r=>r.status==='won');
+  const now=Date.now(),active=P.filter(p=>{const d=toD(p.lastSeen);return d&&now-d<864e5}).length;
+  const avg=fin.length?Math.round(fin.reduce((a,r)=>a+(r.score||0),0)/fin.length):0;
+  const best={};S.scores.forEach(s=>best[s.uid]=s.score);
+  const qc=Array(10).fill(0),qt=Array(10).fill(0);
+  fin.forEach(r=>(r.answers||[]).forEach(a=>{if(a.q>=0&&a.q<10){qt[a.q]++;if(a.ok)qc[a.q]++}}));
+  const chc=Array(7).fill(0);P.forEach(p=>{if(p.ch>=0&&p.ch<7)chc[p.ch]++});
+  const maxch=Math.max(1,...chc);
+  const u=auth.currentUser;
+  let h='<div class="top"><h1>CLOUD RUNNER · ADMIN</h1><span>'+esc(u.email)+'</span><button class="btn" id="csv">EXPORT CSV</button><button class="btn" id="so">SIGN OUT</button></div><div class="wrap">';
+  h+='<div class="cards">'
+   +[['Players',P.length],['Active (24h)',active],['Games started',R.length],['Games finished',fin.length],['Completed (won)',won.length],['Finish rate',R.length?Math.round(100*fin.length/R.length)+'%':'-'],['Avg score',avg]].map(c=>'<div class="card"><span>'+c[0]+'</span><b>'+c[1]+'</b></div>').join('')+'</div>';
+  h+='<div class="row2">'
+   +win('LEADERBOARD',tbl(['#','Name','Mascot','Best','',''],S.scores.slice(0,20).map((s,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(s.name)+'</td><td>'+esc(CH[s.ch]||'-')+'</td><td>'+esc(s.score)+'</td><td>'+(s.win?'<span class="tag won">CLEAR</span>':'')+'</td><td><button class="btn s" data-del="'+esc(s.id)+'">DELETE</button></td></tr>')))
+   +win('QUESTION ACCURACY',QL.map((q,i)=>{const p=qt[i]?Math.round(100*qc[i]/qt[i]):0;return '<div class="bw"><span>'+(i+1)+'. '+esc(q)+'</span><i style="width:'+Math.max(2,p*1.2)+'px"></i>'+(qt[i]?p+'% ('+qc[i]+'/'+qt[i]+')':'-')+'</div>'}).join(''))
+   +'</div>';
+  h+=win('MASCOT POPULARITY',CH.map((n,i)=>'<div class="bw"><span>'+n+'</span><i style="width:'+Math.max(2,chc[i]/maxch*160)+'px"></i>'+chc[i]+'</div>').join(''));
+  h+=win('PLAYERS',tbl(['Name','Class / school','Mascot','Plays','Best score','Last seen'],P.map(p=>'<tr><td>'+esc(p.name)+'</td><td>'+esc(p.from||'-')+'</td><td>'+esc(CH[p.ch]||'-')+'</td><td>'+esc(p.plays||0)+'</td><td>'+esc(best[p.uid]??'-')+'</td><td>'+fmt(toD(p.lastSeen))+'</td></tr>')));
+  h+=win('ACTIVITY LOG (latest 200 games)',tbl(['Time','Name','Class','Mascot','Status','Score','Correct','Coins','Time (s)','Missed questions'],R.slice(0,200).map(r=>{
+    const miss=(r.answers||[]).filter(a=>!a.ok).map(a=>a.q+1).join(', ');
+    return '<tr><td>'+fmt(toD(r.startedAt))+'</td><td>'+esc(r.name)+'</td><td>'+esc(r.from||'-')+'</td><td>'+esc(CH[r.ch]||'-')+'</td><td><span class="tag '+esc(r.status)+'">'+esc((r.status||'').toUpperCase())+'</span></td><td>'+esc(r.score??0)+'</td><td>'+esc(r.right??0)+'/10</td><td>'+esc(r.coins??0)+'</td><td>'+(dur(r)??'-')+'</td><td>'+esc(miss||'-')+'</td></tr>'}))); 
+  h+='</div>';
+  $('app').innerHTML=h;
+  $('so').onclick=()=>signOut(auth);
+  $('csv').onclick=()=>csv();
+  document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{if(confirm('Delete this leaderboard entry?'))deleteDoc(doc(db,'scores',b.getAttribute('data-del')))});
+}
+function csv(){
+  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const rows=[['time','name','class','mascot','status','score','correct','coins','duration_s','missed_questions']];
+  S.runs.forEach(r=>rows.push([toD(r.startedAt)?.toISOString()||'',r.name,r.from,CH[r.ch],r.status,r.score,r.right,r.coins,dur(r)??'',(r.answers||[]).filter(a=>!a.ok).map(a=>a.q+1).join(' ')]));
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([rows.map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'}));a.download='cloud-runner-activity.csv';a.click();
+}
+</script>
+</body>
+</html>
