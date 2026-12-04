@@ -100,9 +100,9 @@ function render(){
    +'</div>';
   h+=win('MASCOT POPULARITY',CH.map((n,i)=>'<div class="bw"><span>'+n+'</span><i style="width:'+Math.max(2,chc[i]/maxch*160)+'px"></i>'+chc[i]+'</div>').join(''));
   h+=win('PLAYERS',tbl(['Name','Class / school','Mascot','Plays','Best score','Last seen'],P.map(p=>'<tr><td>'+esc(p.name)+'</td><td>'+esc(p.from||'-')+'</td><td>'+esc(CH[p.ch]||'-')+'</td><td>'+esc(p.plays||0)+'</td><td>'+esc(best[p.uid]??'-')+'</td><td>'+fmt(toD(p.lastSeen))+'</td></tr>')));
-  h+=win('ACTIVITY LOG (latest 200 games)',tbl(['Time','Name','Class','Mascot','Status','Score','Correct','Coins','Time (s)','Missed questions'],R.slice(0,200).map(r=>{
+  h+=win('ACTIVITY LOG (latest 200 games)',tbl(['Time','Name','Class','Mascot','Level','Status','Score','Correct','Coins','Time (s)','Missed questions'],R.slice(0,200).map(r=>{
     const miss=(r.answers||[]).filter(a=>!a.ok).map(a=>a.q+1).join(', ');
-    return '<tr><td>'+fmt(toD(r.startedAt))+'</td><td>'+esc(r.name)+'</td><td>'+esc(r.from||'-')+'</td><td>'+esc(CH[r.ch]||'-')+'</td><td><span class="tag '+esc(r.status)+'">'+esc((r.status||'').toUpperCase())+'</span></td><td>'+esc(r.score??0)+'</td><td>'+esc(r.right??0)+'/10</td><td>'+esc(r.coins??0)+'</td><td>'+(dur(r)??'-')+'</td><td>'+esc(miss||'-')+'</td></tr>'}))); 
+    return '<tr><td>'+fmt(toD(r.startedAt))+'</td><td>'+esc(r.name)+'</td><td>'+esc(r.from||'-')+'</td><td>'+esc(CH[r.ch]||'-')+'</td><td>'+esc((r.level||'-').toUpperCase())+'</td><td><span class="tag '+esc(r.status)+'">'+esc((r.status||'').toUpperCase())+'</span></td><td>'+esc(r.score??0)+'</td><td>'+esc(r.right??0)+'/10</td><td>'+esc(r.coins??0)+'</td><td>'+(dur(r)??'-')+'</td><td>'+esc(miss||'-')+'</td></tr>'}))); 
   h+='</div>';
   $('app').innerHTML=h;
   $('so').onclick=()=>signOut(auth);
@@ -111,8 +111,8 @@ function render(){
 }
 function csv(){
   const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
-  const rows=[['time','name','class','mascot','status','score','correct','coins','duration_s','missed_questions']];
-  S.runs.forEach(r=>rows.push([toD(r.startedAt)?.toISOString()||'',r.name,r.from,CH[r.ch],r.status,r.score,r.right,r.coins,dur(r)??'',(r.answers||[]).filter(a=>!a.ok).map(a=>a.q+1).join(' ')]));
+  const rows=[['time','name','class','mascot','level','status','score','correct','coins','duration_s','missed_questions']];
+  S.runs.forEach(r=>rows.push([toD(r.startedAt)?.toISOString()||'',r.name,r.from,CH[r.ch],r.level||'',r.status,r.score,r.right,r.coins,dur(r)??'',(r.answers||[]).filter(a=>!a.ok).map(a=>a.q+1).join(' ')]));
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([rows.map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'}));a.download='cloud-runner-activity.csv';a.click();
 }
 </script>
